@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2026 by Mars Integrated Circuits (Shanghai) Co., Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+#include "flashinfer/flat/htcore/gdn_prefill.cuh"
+
+namespace flat::htcore {
+
+template cudaError_t launch_gdn_prefill<{{dtype}}, {{is_gva}}, {{needs_beta}}, {{needs_alpha}},
+                                          {{init_state}}, {{enable_checkpointing}}>(
+    cudaStream_t, {{dtype}}*, float*, const {{dtype}}*, const {{dtype}}*, const {{dtype}}*,
+    const float*, const float*, const float*, const int64_t*, uint8_t*, int32_t, int32_t, int32_t,
+    int32_t, int32_t, int32_t, int32_t, float, int32_t, int32_t, float*, const int64_t*, int32_t,
+    bool, bool);
+
+}  // namespace flat::htcore

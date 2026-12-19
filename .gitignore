@@ -1,0 +1,25 @@
+# build artifacts
+dist/
+build/
+*.egg-info/
+aot-ops/
+flashinfer/data/
+flashinfer/_build_meta.py
+flashinfer/jit/aot_config.py
+csrc/generated/
+include/generated/
+src/generated/
+csrc/aot_default_additional_params.h
+compile_commands.json
+
+# caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# editors/OS
+.DS_Store
+.idea/
+.vscode/
