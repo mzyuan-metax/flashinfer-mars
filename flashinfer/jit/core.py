@@ -114,6 +114,7 @@ class JitSpec:
             run_ninja(jit_env.FLASHINFER_JIT_DIR, self.ninja_path, verbose)
 
     def build_and_load(self):
+        _preload_cu_bridge_runtime()
         if self.aot_path.exists():
             so_path = self.aot_path
         else:
@@ -121,6 +122,50 @@ class JitSpec:
             verbose = os.environ.get("FLASHINFER_JIT_VERBOSE", "0") == "1"
             self.build(verbose)
         return tvm_ffi.load_module(str(so_path))
+
+
+_cu_bridge_preloaded = False
+
+
+def _preload_cu_bridge_runtime():
+    """Preload the HPCC host-side runtime libraries with RTLD_GLOBAL.
+
+    AOT/JIT artifacts built by the cu-bridge chain reference host symbols
+    from two SDK libraries that are NOT recorded as NEEDED by the ninja
+    link step (the ldflags carry only -lcudart -> libhcruntime.so):
+
+      * libruntime_cu.so       — cu-bridge device-host symbols
+                                 (wcudaGetDevice / wcudaSetDevice /
+                                 __wcuda_version_internal__);
+      * libhpcc_mathlib_host.so — hcTlass host math helpers
+                                 (hc_math_func_host_* family).
+
+    Without a global provider, dlopen fails with "undefined symbol" (the
+    wcuda* set, resolved eagerly) or the process aborts with a lazy PLT
+    "symbol lookup error" at first call (the hc_math_func_host_* set).
+    torch (mars build) does load both libraries during CUDA init, but with
+    RTLD_LOCAL, so its presence does not help module loading.
+
+    Preloading both here (RTLD_GLOBAL) makes every tvm_ffi.load_module call
+    (AOT and JIT paths alike) deterministic. No-op when the libraries are
+    absent (non-HPCC environments keep upstream behavior).
+    """
+    global _cu_bridge_preloaded
+    if _cu_bridge_preloaded:
+        return
+    _cu_bridge_preloaded = True
+    import ctypes
+
+    hpcc = os.environ.get("HPCC_PATH", "/opt/hpcc")
+    for lib in ("libruntime_cu.so", "libhpcc_mathlib_host.so"):
+        for sub in ("lib64", "lib"):
+            cand = os.path.join(hpcc, sub, lib)
+            if os.path.exists(cand):
+                try:
+                    ctypes.CDLL(cand, mode=ctypes.RTLD_GLOBAL)
+                except OSError:
+                    pass
+                break
 
 
 def gen_jit_spec(
