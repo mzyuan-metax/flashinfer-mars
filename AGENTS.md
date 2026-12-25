@@ -193,7 +193,7 @@ gate_moe_fp16/fp8w BROKEN（厂商一致 kernel 缺陷）、gate_moe_fp8_input G
 
 | 日期 | 场景 | 对象 | 结论 | 命中/误报定性 | 处理 |
 |---|---|---|---|---|---|
-| 2026-12-25 | 全树红线（audit.sh） | 工作树（含 mars/ 新增） | 初扫 2 真命中 → 修复 | ① AGENTS.md X 系 GPU 型号（§0.6 全树禁）→ 泛称化；② README.md mars 版本标识含 SDK 版本号（§5.2）→ 重写十节去标识。复扫又见 README 架构编号（htcore*，§0.6 README 禁）与本表自引用型号串 → 均已修复（README 架构编号移 QUICK_START/AGENTS；审计记录去型号字面） | 终扫以收尾 audit.sh 为准（结论回填本表） |
+| 2026-12-25 | 全树红线（audit.sh） | 工作树（含 mars/ 新增） | 初扫 2 真命中 → 修复 | ① AGENTS.md X 系 GPU 型号（§0.6 全树禁）→ 泛称化；② README.md mars 版本标识含 SDK 版本号（§5.2）→ 重写十节去标识。复扫又见 README 架构编号（htcore*，§0.6 README 禁）与本表自引用型号串 → 均已修复（README 架构编号移 QUICK_START/AGENTS；审计记录去型号字面） | 终扫 AUDIT PASS（2026-12-25 收尾，六项检查零真命中） |
 | 2026-12-25 | README.orig.md 禁串 | 上游 README 备份 | PASS | 上游 NVIDIA 口径版本号（cu126/torch2.6/架构列表）非 Mars SDK 版本/型号，不触红线 | 放行（上游原文备份） |
 
 ### 6.4 历史基线（2026-12-19 双轨验证，保留追溯）
