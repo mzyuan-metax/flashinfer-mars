@@ -1,0 +1,16 @@
+# flashinfer-mars 运行依赖（单一事实源，精确版本 = 真机实测口径）
+# 离线安装：bash mars/scripts/install_deps.sh（--no-index --find-links wheelhouse）
+# 说明：torch 为 mars 构建（本地版本段含 SDK 标识，mars/ 允许 SDK 版本，§6A.5）；
+#       apache-tvm-ffi 为 FFI 运行时（tvm_ffi.load_module 加载 AOT/JIT 产物）。
+
+torch==2.13.1+torch2.13.1.hpcc3.10.2.6
+apache-tvm-ffi==0.1.11+mars3.10.2.6   # tvm-ffi-mars abi3 wheel（上游版本线 0.1.11）
+numpy==2.5.5
+ninja==1.13.2
+filelock>=4.0
+packaging>=26.0
+setuptools>=84.0
+wheel>=0.48
+
+# 基准对照（可选，mars/benchmarks/ 用）：
+# flash_attn==2.6.3   # FA2 mars 构建（HCFLASH 等价参照，见 mars/PERF.md）

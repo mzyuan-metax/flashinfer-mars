@@ -1,86 +1,159 @@
 # flashinfer-mars
 
-## 概述
+[中文版](README_CN.md)
 
-FlashInfer 是 LLM 推理内核库（FlashAttention / PageAttention / fused-MoE / sampling 等），为大模型推理服务提供高性能注意力与配套算子内核。本仓库是其 **Mars HTHPCC（hpcc）源码移植版**：保持 FlashInfer 算法与 Python 接口，完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配——CUTLASS 后端替换为 hcTlass、FFI 采用 tvm-ffi、AOT 预编译内核与 JIT 运行时编译双路径，并已在真实 Mars GPU 上完成编译与功能验证。
+## 1. Overview
 
-> 上游源：[flashinfer-ai/flashinfer](https://github.com/flashinfer-ai/flashinfer)（Apache-2.0）。
-> **Mars 版本**：`flashinfer0.2.6-hpcc3.10.2.6` ——
-> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+FlashInfer is a kernel library for LLM serving, providing high-performance attention
+kernels (FlashAttention-style decode/prefill, MLA, sparse attention) and companion
+operators (fused MoE, sampling, norm, rope, quantization utilities) for large language
+model inference services. This repository is its **Mars HTHPCC (hpcc) source port**:
+the FlashInfer algorithms and Python interface are preserved, adapted to the hpcc
+toolchain (`htcc` compiler + `cu-bridge` CUDA compatibility layer) — the CUTLASS
+backend is replaced by hcTlass, FFI uses tvm-ffi, and both AOT precompiled kernels
+(multi-architecture fatbin) and JIT runtime compilation are supported. Verified on
+real Mars GPU hardware.
 
-## 特性
+> Upstream source: [flashinfer-ai/flashinfer](https://github.com/flashinfer-ai/flashinfer) (Apache-2.0).
+> Upstream README backup: [mars/README.orig.md](mars/README.orig.md).
 
-**支持**：
+### Versions
 
-- decode / prefill attention：paged / ragged KV cache，fa2 后端，head_dim 64/128/192+128/256，fp16/bf16
-- MLA paged attention（q_nope/q_pe + ckv/kpe cache）
-- GDN decode（原生 AOT kernel，state 原地更新）与 chunk 后端路由（fi/fla）
-- 功能算子：activation（silu/gelu/gelu_tanh）、norm（rms/fused_add/gemma）、rope、sampling（top_k_renorm 等）、packbits/segment_packbits（int4 位打包面）
-- fp8_e4m3 KV decode（软件路径：dequant→FP16 语义，非原生 FP8）
-- AOT 预编译内核矩阵（79 模块、多架构 fatbin）+ JIT 运行时编译双路径（tvm-ffi 加载）
-- vLLM-mars 调用面全覆盖（BatchDecode/BatchPrefill paged+ragged wrapper 与 `_get_range_buf`）
+| Upstream version | Branch | Status | Highlights |
+|---|---|---|---|
+| v0.2.6 | `main` + `0.2.6` | Ported & verified | fa2 attention backend, AOT fatbin multi-arch, tvm-ffi FFI, GDN kernels |
 
-**不支持 / 已知限制**（细节见 [AGENTS.md](AGENTS.md)）：
+## 2. Features
 
-- 无 fa3/sm90 路径（attention 仅 fa2 后端）
-- FP8/FP4 非硬件支持：fp8_e4m3 KV prefill 运行时门控；cutlass_fused_moe sm80 路径输出 NaN（上游 kernel 缺陷，与硬件精度支持无关）
-- `single_prefill_*` 源路径破损（请用 `BatchPrefillWith*` 系列）
-- LSE 返回 log2 基（vs 上游自然对数；跨库交换需换算）
-- INT4（AWQ/W4A16/GPTQ-INT4）为硬件原生支持；本包 int4 面 = packbits 位打包工具
+**Supported**:
 
-**分支与版本特性**：
+- decode / prefill attention: paged & ragged KV cache, fa2 backend, head_dim
+  64/128/192+128/256, fp16/bf16
+- MLA paged attention (q_nope/q_pe + ckv/kpe cache)
+- GDN decode (native AOT kernel, in-place state update) and chunk backend routing (fi/fla)
+- Functional operators: activation (silu/gelu/gelu_tanh), norm (rms/fused_add/gemma),
+  rope (full family), sampling (full family incl. top-k/top-p/min-p/speculative),
+  packbits/segment_packbits (int4 bit-packing surface)
+- fp8_e4m3 KV decode (software path: dequant→FP16 semantics, not native FP8)
+- AOT precompiled kernel matrix (79 modules, multi-architecture fatbin) + JIT runtime
+  compilation dual path (tvm-ffi loading)
+- vLLM-mars integration surface (BatchDecode/BatchPrefill paged+ragged wrappers)
 
-| 分支 | 版本 | 特性要点 |
-|---|---|---|
-| `main` | 0.2.6 | 当前版本线（基线） |
-| `0.2.6` | 0.2.6 | 版本分支（与 main 同内容） |
+**Not supported / known limitations** (details in [AGENTS.md](AGENTS.md) and
+[mars/reports/](mars/reports/)):
 
-## 编译
+- No fa3/sm90 path (attention is fa2-backend only)
+- FP8/FP4 are not hardware-supported: fp8_e4m3 KV prefill is runtime-gated
+  (device trap); cutlass_fused_moe sm80 path produces divergent output (upstream
+  kernel defect, vendor-identical)
+- `single_prefill_*` source path is broken upstream-in-tree (use `BatchPrefillWith*`)
+- LSE is returned log2-based (vs upstream natural log; convert when exchanging across libraries)
+- INT4 (AWQ/W4A16/GPTQ-INT4) is hardware-native; this package's int4 surface =
+  packbits bit-packing utilities
 
-前置条件：hpcc SDK（含 cu-bridge 兼容层）+ Python 3.12 venv（mars torch / ninja / apache-tvm-ffi）；完整环境、包装目录与实机注意事项见 [AGENTS.md](AGENTS.md)。
+## 3. Functionality
+
+Core capabilities: LLM inference attention (decode/prefill/MLA), fused MoE, sampling,
+norm/rope/activation operators, paged KV cache management — the kernel surface for
+LLM serving stacks (e.g. vLLM-mars).
+
+**Test coverage** (real-machine verified; four-state lists in
+[mars/reports/](mars/reports/), itemized in [mars/docs/](mars/docs/), reproducible
+via [mars/tests/run_all.sh](mars/tests/run_all.sh)):
+
+- Operators: 18/23 verified (coverage 78.3%, excluding 5 pending-deep-dive items);
+  attention kernel family 6/8 (75.0%), functional operators 12/15 (80.0%).
+  Vendor-oracle track: comparable cases **bit-exact**.
+- Function API: 44/46 verified (coverage 95.7%, excluding 4 pending items) of the
+  50 top-level public exports.
+
+## 4. Prompt
+
+```text
+Maintain the flashinfer-mars repository (FlashInfer LLM inference kernel library →
+Mars HTHPCC source port). Load the mars-hpcc skills first (github/offline-build/
+audit + flashinfer project skill + platform skills by surface). Build and run only
+on the real Mars GPU machine (air-gapped); GPU1 + flock discipline; nohup+poll for
+long tasks. Functional tests: bash mars/tests/run_all.sh (one-click, dual-track).
+Keep README/AGENTS/mars-docs in sync; audit before push (no vendor identifiers,
+no GPU model names, no SDK versions in README).
+```
+
+Full prompt & constraints: [mars/PROMPT.md](mars/PROMPT.md).
+
+## 5. Build
 
 ```bash
+# cu-bridge wrapper dir (one-time; SDK ships no bin/nvcc)
+mkdir -p $HOME/fa-cudir/{bin,include,lib64}
+printf '#!/usr/bin/env bash\nexec /opt/hpcc/tools/cu-bridge/bin/cucc "$@"\n' > $HOME/fa-cudir/bin/nvcc
+chmod +x $HOME/fa-cudir/bin/nvcc && cp $HOME/fa-cudir/bin/nvcc $HOME/fa-cudir/bin/gnu
+ln -s /opt/hpcc/tools/cu-bridge/include $HOME/fa-cudir/include
+ln -s /opt/hpcc/lib64/libhcruntime.so  $HOME/fa-cudir/lib64/libcudart.so
+ln -s /opt/hpcc/lib64/libruntime_cu.so $HOME/fa-cudir/lib64/libcuda.so
+ln -s /opt/hpcc/lib64/libhctlassEx.so  $HOME/fa-cudir/lib64/libhctlassEx.so
+
 export HPCC_PATH=/opt/hpcc CUDA_HOME=$HOME/fa-cudir
-export PATH=$HOME/fa-cudir/bin:$PATH PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc CXX=g++
-export TORCH_CUDA_ARCH_LIST=8.0 MAX_JOBS=16
-python scripts/build_aot.py --out-dir aot-ops   # AOT 内核矩阵（cu-bridge → htcc）
+export PATH=$HOME/fa-cudir/bin:$HOME/fa-venv/bin:/opt/hpcc/htgpu_llvm/bin:/opt/hpcc/bin:$PATH
+export LD_LIBRARY_PATH=/opt/hpcc/ompi/lib:/opt/hpcc/lib64:/opt/hpcc/lib
+export LIBRARY_PATH=$HOME/fa-cudir/lib64 PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc
+export TORCH_CUDA_ARCH_LIST=8.0 MAX_JOBS=16   # + CUCC_TARGETS (see QUICK_START)
+export FLASHINFER_HPCC_VERSION=<SDK version>   # wheel version identifier
+
+python scripts/build_aot.py --out-dir aot-ops          # AOT matrix (79 modules)
 python -m pip wheel --no-build-isolation --no-deps -w dist .
+pip install --no-index --find-links dist dist/flashinfer-*.whl
 ```
 
-## 验证
+Detailed steps & environment: [mars/QUICK_START.md](mars/QUICK_START.md).
+
+## 6. Verification
 
 ```bash
-python tests/run_suite.py    # 双轨验证：torch 参考 + 厂商参照对比 + 量化门控探针
+# one-click functional test runner (GPU1 + flock + auto env + dual-track)
+bash mars/tests/run_all.sh
+# optional: FI_TEST_GPU=0 FI_INSTALL=<dir> FI_VENDOR_INSTALL=<dir> FI_TEST_JIT=1
 ```
 
-测试条件：Mars GPU 真卡；decode/prefill attention 与功能算子同 torch 参考在精度内一致，与厂商参照 wheel 同输入逐位一致（24/24 可比用例）。硬件精度支持口径（FP64/FP32/TF32/FP16/BF16/INT8 + INT4 原生；FP8/FP4 非硬件支持）与门控实测表见 [AGENTS.md](AGENTS.md) §7。
+Detailed verification conditions & per-item data: [AGENTS.md](AGENTS.md) §6.
 
-## 运行
+## 7. Run (Demo)
 
 ```bash
-pip install dist/flashinfer-*.whl
+CUDA_VISIBLE_DEVICES=1 python mars/samples/mini_attention_demo/run_demo.py
 ```
 
-- Demo 案例：见 `tests/`（decode/prefill/MLA/GDN/功能算子用法与双轨验证套件）
-- 模型：vLLM-mars 集成（attention 后端）；GDN chunk 默认路由在低 capability 下需另装 flash-linear-attention 包
-- 算子性能：未基准（正确性优先）；JIT 运行时编译缓存于 `~/.cache/flashinfer/<arch>/`
+Demo cases (one folder per case, with run notes & recorded real-machine output):
+[mars/samples/README.md](mars/samples/README.md). Usage patterns:
+[mars/QUICK_START.md](mars/QUICK_START.md) §3.
 
-## Release 情况
+## 8. Requirements
 
-各版本以 tag 发布，预编译 wheel 见附件；见 [Releases](../../releases) 页。
-许可与引用：见 [LICENSE](LICENSE)（Apache-2.0）。若本项目对您的研究有帮助，请引用原始工作：
+- **Hardware**: Mars GPU (AOT fatbin carries multi-architecture slices; the runtime
+  selects the slice matching the current device architecture).
+- **Software**: HTHPCC SDK ≥ 3.10.2.6 (driver + `/opt/hpcc` toolchain incl.
+  `cu-bridge`); Python 3.12.
+- **Key dependencies** (exact pins: [mars/requirements.txt](mars/requirements.txt);
+  installer: [mars/scripts/install_deps.sh](mars/scripts/install_deps.sh), offline-aware):
 
-```bibtex
-@article{flashinfer,
-  title  = {FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving},
-  author = {FlashInfer team},
-  journal = {github.com/flashinfer-ai/flashinfer},
-  year   = {2025}
-}
-```
+| Dependency | Version | Notes |
+|---|---|---|
+| torch | 2.13 | Mars build |
+| [tvm-ffi-mars](https://github.com/mzyuan-metax/tvm-ffi-mars) | 0.1.11 | FFI runtime (`apache-tvm-ffi`) |
+| [flash-attention-mars](https://github.com/mzyuan-metax/flash-attention-mars) | 2.6.3 | optional, benchmark baseline only |
+| numpy / ninja / filelock | 2.5 / 1.13 / ≥4.0 | runtime + JIT build |
 
-## Disclaimer / 免责声明
+## 9. Release
 
-本仓库代码基于上游开源项目适配修改，仅供研究测试使用。运行产生的任何系统异常、GPU 硬件损坏、数据丢失等风险，均由使用者自行承担，仓库维护者不承担相关责任。使用即表示同意本声明。联系邮箱：labelnet@foxmail.com。
+- Tag `v0.2.6` + GitHub Release with precompiled wheel attachment
+  (local version segment carries the mars version identifier; see
+  [AGENTS.md](AGENTS.md) §1). Releases page:
+  <https://github.com/mzyuan-metax/flashinfer-mars/releases>.
+- License: Apache-2.0 (upstream). Citation: see upstream README /
+  [mars/README.orig.md](mars/README.orig.md) (bibtex).
+
+## Disclaimer
 
 The code in this repository is adapted from upstream open-source projects for research and testing only. Users shall bear all risks including system exceptions, GPU hardware damage, data loss, etc. The maintainers are not liable for any damages. By using this code, you agree to this disclaimer. Contact: labelnet@foxmail.com.
+
+本仓库代码基于上游开源项目适配修改，仅供研究测试使用。运行产生的任何系统异常、GPU 硬件损坏、数据丢失等风险，均由使用者自行承担，仓库维护者不承担相关责任。使用即表示同意本声明。联系邮箱：labelnet@foxmail.com。
