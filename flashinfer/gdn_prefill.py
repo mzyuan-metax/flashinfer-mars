@@ -421,7 +421,8 @@ def chunk_gated_delta_rule(
     - Supports GQA (``num_q_heads > num_k_heads = num_v_heads``) and GVA
       (``num_v_heads > num_q_heads = num_k_heads``).
     - The final state layout is k-last ``[N, H, V, K]``.
-    - By default, htcore1000 uses ``fla`` and htcore1500 or newer uses ``fi``.
+    - By default, htcore1000 (capability 8.0) and newer use ``fi``; older
+      devices fall back to ``fla``.
       Set ``FLASHINFER_GDN_PREFILL_BACKEND`` to ``fi`` or ``fla`` to override.
     - This implementation currently supports ``head_size == 128`` only.
       Set ``FLASHINFER_GDN_PREFILL_BACKEND=fla`` to select the FLA backend.
@@ -450,10 +451,9 @@ def chunk_gated_delta_rule(
                 "The FLA GDN prefill backend does not support state "
                 "checkpoints (fla's fi_chunk_gated_delta_rule rejects the "
                 "checkpoint trio). The FLA backend is auto-selected below "
-                "compute capability 8.6 (e.g. X201/htcore1000). Options: set "
-                "FLASHINFER_GDN_PREFILL_BACKEND=fi for the native kernel "
-                "(supports checkpoints; capability >= 8.6), or avoid "
-                "requesting state checkpoints."
+                "compute capability 8.0. Options: set "
+                "FLASHINFER_GDN_PREFILL_BACKEND=fi for the native kernel, "
+                "or avoid requesting state checkpoints."
             )
         return _get_fla_chunk_gated_delta_rule()(
             q,
