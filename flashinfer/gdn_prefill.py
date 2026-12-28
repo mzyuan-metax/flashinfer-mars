@@ -35,8 +35,10 @@ def _resolve_gdn_prefill_backend(device: torch.device) -> str:
     if backend is None:
         props = torch.cuda.get_device_properties(device)
         # HPCC exposes CUDA-compatible capabilities: htcore1000 is 8.0,
-        # htcore1500 is 8.6, and htcore1600 is 8.9.
-        return "fi" if (props.major, props.minor) >= (8, 6) else "fla"
+        # htcore1500 is 8.6, and htcore1600 is 8.9. The fi-native kernel is
+        # verified on htcore1000 (8.0) with fp32 state (realcard, Qwen4-MoE
+        # tp=2, 2026-12-28), so route it there by default.
+        return "fi" if (props.major, props.minor) >= (8, 0) else "fla"
     backend = backend.lower()
     if backend not in _GDN_BACKENDS:
         raise ValueError(
@@ -443,6 +445,16 @@ def chunk_gated_delta_rule(
 
     backend = _resolve_gdn_prefill_backend(q.device)
     if backend == "fla":
+        if state_checkpoints is not None or checkpoint_cu_starts is not None:
+            raise NotImplementedError(
+                "The FLA GDN prefill backend does not support state "
+                "checkpoints (fla's fi_chunk_gated_delta_rule rejects the "
+                "checkpoint trio). The FLA backend is auto-selected below "
+                "compute capability 8.6 (e.g. X201/htcore1000). Options: set "
+                "FLASHINFER_GDN_PREFILL_BACKEND=fi for the native kernel "
+                "(supports checkpoints; capability >= 8.6), or avoid "
+                "requesting state checkpoints."
+            )
         return _get_fla_chunk_gated_delta_rule()(
             q,
             k,
@@ -459,6 +471,20 @@ def chunk_gated_delta_rule(
             state_checkpoints,
             checkpoint_cu_starts,
             checkpoint_every_n_tokens,
+        )
+
+    # --- fi-native dtype boundary bridge ---
+    # The native kernel accumulates in fp32 and validates fp32 state tensors,
+    # but callers backed by bf16 state pools (--mamba-ssm-dtype bfloat16) pass
+    # bf16 initial_state/output_state (the indexed branch shares one tensor
+    # for both). Cast at the boundary: read-cast into fp32, run, cast the
+    # final state back into the caller's buffer so pool continuity holds.
+    _out_state_orig = output_state
+    if initial_state is not None and initial_state.dtype != torch.float32:
+        initial_state = initial_state.to(torch.float32)
+    if output_state is not None and output_state.dtype != torch.float32:
+        output_state = torch.empty(
+            output_state.shape, dtype=torch.float32, device=output_state.device
         )
 
     num_seqs, num_sab_heads, total_tokens = _validate_inputs(
@@ -522,6 +548,9 @@ def chunk_gated_delta_rule(
         use_persistent,
     )
 
+    if _out_state_orig is not None and _out_state_orig.dtype != torch.float32:
+        _out_state_orig.copy_(output_state.to(_out_state_orig.dtype))
+        output_state = _out_state_orig
     if output_final_state:
         return output, output_state
     return output
