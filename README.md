@@ -4,15 +4,17 @@
 
 ## 1. Overview
 
-FlashInfer is a kernel library for LLM serving, providing high-performance attention
-kernels (FlashAttention-style decode/prefill, MLA, sparse attention) and companion
-operators (fused MoE, sampling, norm, rope, quantization utilities) for large language
-model inference services. This repository is its **Mars HTHPCC (hpcc) source port**:
-the FlashInfer algorithms and Python interface are preserved, adapted to the hpcc
-toolchain (`htcc` compiler + `cu-bridge` CUDA compatibility layer) — the CUTLASS
-backend is replaced by hcTlass, FFI uses tvm-ffi, and both AOT precompiled kernels
-(multi-architecture fatbin) and JIT runtime compilation are supported. Verified on
-real Mars GPU hardware.
+1. FlashInfer is a kernel library for LLM serving, providing high-performance attention
+   kernels (FlashAttention-style decode/prefill, MLA, sparse attention) and companion
+   operators (fused MoE, sampling, norm, rope, quantization utilities) for large language
+   model inference services.
+2. This repository is its **Mars HTHPCC (hpcc) source port**: the FlashInfer algorithms
+   and Python interface are preserved, adapted to the hpcc toolchain (`htcc` compiler +
+   `cu-bridge` CUDA compatibility layer).
+3. Core adaptations: the CUTLASS backend is replaced by hcTlass, FFI uses tvm-ffi, and
+   both AOT precompiled kernels (multi-architecture fatbin) and JIT runtime compilation
+   are supported.
+4. Verified on real Mars GPU hardware.
 
 > Upstream source: [flashinfer-ai/flashinfer](https://github.com/flashinfer-ai/flashinfer) (Apache-2.0).
 > Upstream README backup: [mars/README.orig.md](mars/README.orig.md).
@@ -53,9 +55,11 @@ real Mars GPU hardware.
 
 ## 3. Functionality
 
-Core capabilities: LLM inference attention (decode/prefill/MLA), fused MoE, sampling,
-norm/rope/activation operators, paged KV cache management — the kernel surface for
-LLM serving stacks (e.g. vLLM-mars).
+Core capabilities (kernel surface for LLM serving stacks, e.g. vLLM-mars):
+
+1. LLM inference attention: decode / prefill / MLA.
+2. Fused MoE, sampling, norm / rope / activation operators.
+3. Paged KV cache management.
 
 **Test coverage** (real-machine verified; four-state lists in
 [mars/reports/](mars/reports/), itemized in [mars/docs/](mars/docs/), reproducible
@@ -98,7 +102,6 @@ export PATH=$HOME/fa-cudir/bin:$HOME/fa-venv/bin:/opt/hpcc/htgpu_llvm/bin:/opt/h
 export LD_LIBRARY_PATH=/opt/hpcc/ompi/lib:/opt/hpcc/lib64:/opt/hpcc/lib
 export LIBRARY_PATH=$HOME/fa-cudir/lib64 PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc
 export TORCH_CUDA_ARCH_LIST=8.0 MAX_JOBS=16   # + CUCC_TARGETS (see QUICK_START)
-export FLASHINFER_HPCC_VERSION=<SDK version>   # wheel version identifier
 
 python scripts/build_aot.py --out-dir aot-ops          # AOT matrix (79 modules)
 python -m pip wheel --no-build-isolation --no-deps -w dist .
