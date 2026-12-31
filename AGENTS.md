@@ -195,6 +195,7 @@ gate_moe_fp16/fp8w BROKEN（厂商一致 kernel 缺陷）、gate_moe_fp8_input G
 |---|---|---|---|---|---|
 | 2026-12-25 | 全树红线（audit.sh） | 工作树（含 mars/ 新增） | 初扫 2 真命中 → 修复 | ① AGENTS.md X 系 GPU 型号（§0.6 全树禁）→ 泛称化；② README.md mars 版本标识含 SDK 版本号（§5.2）→ 重写十节去标识。复扫又见 README 架构编号（htcore*，§0.6 README 禁）与本表自引用型号串 → 均已修复（README 架构编号移 QUICK_START/AGENTS；审计记录去型号字面） | 终扫 AUDIT PASS（2026-12-25 收尾，六项检查零真命中） |
 | 2026-12-25 | README.orig.md 禁串 | 上游 README 备份 | PASS | 上游 NVIDIA 口径版本号（cu126/torch2.6/架构列表）非 Mars SDK 版本/型号，不触红线 | 放行（上游原文备份） |
+| 2026-12-31 | README 对齐（老板对齐令 item 105 批） | README.md / README_CN.md（双语十节） | AUDIT PASS | 红线模式 4 处定性：①② 编译例 SDK 版本串占位行（`FLASHINFER_HPCC_VERSION`）——取证 setup.py 有 fallback 非构建必要 → 按判例清理（标识与完整 export 块本文件 §1/§4.2 在案）；③④ `HTHPCC SDK ≥ 最低约束` 两处 = §5.2 例外①豁免保留。大段散文（概述/功能节）→ 序号化；bullet 清单非散文保留。CN 版核验=完整翻译非摘要 | 修复入 PR（不自行合并，报协调器） |
 
 ### 6.4 历史基线（2026-12-19 双轨验证，保留追溯）
 
