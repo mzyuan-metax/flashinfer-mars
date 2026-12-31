@@ -4,13 +4,14 @@
 
 ## 1. 概述
 
-FlashInfer 是 LLM 推理内核库（Kernel Library for LLM Serving），为大模型推理服务
-提供高性能注意力内核（FlashAttention 风格 decode/prefill、MLA、稀疏注意力）与
-配套算子（fused-MoE、采样、归一化、rope、量化位工具）。本仓库是其 **Mars HTHPCC
-（hpcc）源码移植版**：保持 FlashInfer 算法与 Python 接口，完成到 hpcc 工具链
-（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配——CUTLASS 后端替换为 hcTlass、
-FFI 采用 tvm-ffi、AOT 预编译内核（多架构 fatbin）与 JIT 运行时编译双路径，已在
-真实 Mars GPU 上完成编译与功能验证。
+1. FlashInfer 是 LLM 推理内核库（Kernel Library for LLM Serving），为大模型推理服务
+   提供高性能注意力内核（FlashAttention 风格 decode/prefill、MLA、稀疏注意力）与
+   配套算子（fused-MoE、采样、归一化、rope、量化位工具）。
+2. 本仓库是其 **Mars HTHPCC（hpcc）源码移植版**：保持 FlashInfer 算法与 Python 接口，
+   完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配。
+3. 核心适配：CUTLASS 后端替换为 hcTlass、FFI 采用 tvm-ffi、AOT 预编译内核
+   （多架构 fatbin）与 JIT 运行时编译双路径。
+4. 已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[flashinfer-ai/flashinfer](https://github.com/flashinfer-ai/flashinfer)（Apache-2.0）。
 > 上游 README 备份：[mars/README.orig.md](mars/README.orig.md)。
@@ -48,9 +49,11 @@ FFI 采用 tvm-ffi、AOT 预编译内核（多架构 fatbin）与 JIT 运行时�
 
 ## 3. 功能
 
-核心能力：LLM 推理注意力（decode/prefill/MLA）、fused-MoE、采样、
-norm/rope/activation 算子、paged KV cache 管理——LLM 服务栈（如 vLLM-mars）
-的内核面。
+核心能力（LLM 服务栈的内核面，如 vLLM-mars）：
+
+1. LLM 推理注意力：decode / prefill / MLA。
+2. fused-MoE、采样、norm / rope / activation 算子。
+3. paged KV cache 管理。
 
 **测试覆盖**（真机验证；四态清单见 [mars/reports/](mars/reports/)，逐项明细见
 [mars/docs/](mars/docs/)，可复现入口 [mars/tests/run_all.sh](mars/tests/run_all.sh)）：
@@ -90,7 +93,6 @@ export PATH=$HOME/fa-cudir/bin:$HOME/fa-venv/bin:/opt/hpcc/htgpu_llvm/bin:/opt/h
 export LD_LIBRARY_PATH=/opt/hpcc/ompi/lib:/opt/hpcc/lib64:/opt/hpcc/lib
 export LIBRARY_PATH=$HOME/fa-cudir/lib64 PYTORCH_NVCC=$HOME/fa-cudir/bin/nvcc
 export TORCH_CUDA_ARCH_LIST=8.0 MAX_JOBS=16   # + CUCC_TARGETS（见 QUICK_START）
-export FLASHINFER_HPCC_VERSION=<SDK 版本>   # wheel 版本标识
 
 python scripts/build_aot.py --out-dir aot-ops          # AOT 矩阵（79 模块）
 python -m pip wheel --no-build-isolation --no-deps -w dist .
